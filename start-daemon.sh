@@ -17,7 +17,13 @@ INDEXER_PID_FILE=".obsidian-index/indexer.pid"
 SERVER_PID_FILE=".obsidian-index/recall-server.pid"
 INDEXER_LOG=".obsidian-index/indexer.log"
 SERVER_LOG=".obsidian-index/recall-server.log"
-PORT=8765
+PORT=${OBSIDX_PORT:-8875}
+EMBED_MODE=${EMBED_MODE:-local}
+EMBED_DIM=${EMBED_DIM:-384}
+
+# The PID and log paths live under .obsidian-index. Create it before
+# redirecting background-process output or writing PID files.
+mkdir -p .obsidian-index
 
 echo "🚀 Starting obsidx daemons..."
 echo "📚 Vault: $VAULT"
@@ -48,7 +54,7 @@ fi
 # Start indexer if not running
 if [ -z "$INDEXER_PID" ]; then
     echo "📥 Starting indexer..."
-    ./bin/obsidx-indexer --vault "$VAULT" --watch > "$INDEXER_LOG" 2>&1 &
+    ./bin/obsidx-indexer --vault "$VAULT" --embed-mode "$EMBED_MODE" --dim "$EMBED_DIM" --watch > "$INDEXER_LOG" 2>&1 &
     INDEXER_PID=$!
     echo "$INDEXER_PID" > "$INDEXER_PID_FILE"
     echo "✓ Indexer started (PID: $INDEXER_PID)"

@@ -24,7 +24,9 @@ var (
 	dbPath       = flag.String("db", ".obsidian-index/obsidx.db", "Path to SQLite database")
 	weightConfig = flag.String("weights", ".obsidian-index/weights.json", "Path to weight configuration file")
 	ollamaURL    = flag.String("ollama-url", "http://localhost:11434", "Ollama API endpoint")
+	embedMode    = flag.String("embed-mode", "ollama", "Embedding backend: ollama or local")
 	embedModel   = flag.String("model", "nomic-embed-text", "Ollama embedding model (nomic-embed-text, all-minilm, etc)")
+	embedDim     = flag.Int("dim", 384, "Vector dimension for local embeddings")
 	watchMode    = flag.Bool("watch", false, "Watch mode: continuously monitor for changes")
 	debounceMs   = flag.Int("debounce", 500, "Debounce time in milliseconds for watch mode")
 )
@@ -53,8 +55,17 @@ func main() {
 		cancel()
 	}()
 
-	// Initialize Ollama embedder
-	embedder := embed.NewOllamaEmbedder(*ollamaURL, *embedModel, 0)
+	// Initialize embedding backend
+	var embedder embed.Embedder
+	modelName := *embedModel
+	if *embedMode == "local" {
+		embedder = embed.NewLocalEmbedder(*embedDim)
+		modelName = embedder.ModelName()
+	} else if *embedMode == "ollama" {
+		embedder = embed.NewOllamaEmbedder(*ollamaURL, *embedModel, 0)
+	} else {
+		log.Fatalf("Unsupported embedding mode %q (use ollama or local)", *embedMode)
+	}
 
 	// Test connection and get dimension
 	if err := embedder.Ping(ctx); err != nil {
@@ -65,13 +76,12 @@ func main() {
 			*ollamaURL, err, *embedModel)
 	}
 
-	// Get actual dimension from a test embedding
 	testVec, err := embedder.Embed(ctx, "test")
 	if err != nil {
 		log.Fatalf("Failed to generate test embedding: %v", err)
 	}
 	actualDim := len(testVec)
-	log.Printf("Connected to Ollama - model: %s, dimension: %d\n", *embedModel, actualDim)
+	log.Printf("Embedding backend: %s, dimension: %d\n", modelName, actualDim)
 
 	// Initialize store
 	st, err := store.Open(*dbPath, actualDim)
@@ -85,7 +95,7 @@ func main() {
 	defer annIndex.Close()
 
 	// Check if we need to rebuild index
-	if err := checkAndRebuild(ctx, st, annIndex, actualDim, *embedModel); err != nil {
+	if err := checkAndRebuild(ctx, st, annIndex, actualDim, modelName); err != nil {
 		log.Fatalf("Check/rebuild index: %v", err)
 	}
 
