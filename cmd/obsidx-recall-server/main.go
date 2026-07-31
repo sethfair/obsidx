@@ -6,9 +6,11 @@ import (
 	"flag"
 	"fmt"
 	"log"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
+	"strconv"
 	"syscall"
 	"time"
 
@@ -20,10 +22,17 @@ import (
 
 var (
 	dbPath     = flag.String("db", ".obsidian-index/obsidx.db", "Path to SQLite database")
+	bindHost   = flag.String("bind", "127.0.0.1", "Host/IP to bind. Loopback by default; the index is unauthenticated, so use 0.0.0.0 only behind a trusted, access-controlled network boundary.")
 	port       = flag.Int("port", 8765, "HTTP server port")
 	ollamaURL  = flag.String("ollama-url", "http://localhost:11434", "Ollama API endpoint")
 	embedModel = flag.String("model", "nomic-embed-text", "Ollama embedding model")
 )
+
+// listenAddr composes the bind host and port into a net address. Using
+// net.JoinHostPort keeps IPv6 literals correctly bracketed.
+func listenAddr(host string, port int) string {
+	return net.JoinHostPort(host, strconv.Itoa(port))
+}
 
 type Server struct {
 	store    *store.SQLite
@@ -80,7 +89,7 @@ func main() {
 		cancel()
 	}()
 
-	log.Printf("🚀 Starting obsidx recall server on port %d", *port)
+	log.Printf("🚀 Starting obsidx recall server on %s", listenAddr(*bindHost, *port))
 	log.Printf("📂 Database: %s", *dbPath)
 
 	// Open store
@@ -138,7 +147,7 @@ func main() {
 
 	// Start server
 	httpServer := &http.Server{
-		Addr:    fmt.Sprintf(":%d", *port),
+		Addr:    listenAddr(*bindHost, *port),
 		Handler: http.DefaultServeMux,
 	}
 
