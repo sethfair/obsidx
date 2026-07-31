@@ -23,8 +23,9 @@ import (
 var (
 	dbPath     = flag.String("db", ".obsidian-index/obsidx.db", "Path to SQLite database")
 	bindHost   = flag.String("bind", "127.0.0.1", "Host/IP to bind. Loopback by default; the index is unauthenticated, so use 0.0.0.0 only behind a trusted, access-controlled network boundary.")
-	port       = flag.Int("port", 8765, "HTTP server port")
+	port       = flag.Int("port", 8875, "HTTP server port")
 	ollamaURL  = flag.String("ollama-url", "http://localhost:11434", "Ollama API endpoint")
+	embedMode  = flag.String("embed-mode", "auto", "Embedding backend: auto, ollama, or local")
 	embedModel = flag.String("model", "nomic-embed-text", "Ollama embedding model")
 )
 
@@ -108,13 +109,30 @@ func main() {
 	storedModel, _ := st.GetIndexMeta(ctx, "embedding_model_name")
 	log.Printf("📊 Index: dim=%d, model=%s", storedDim, storedModel)
 
-	// Initialize embedder
-	log.Printf("🔌 Connecting to Ollama at %s...", *ollamaURL)
-	embedder := embed.NewOllamaEmbedder(*ollamaURL, *embedModel, storedDim)
-	if err := embedder.Ping(ctx); err != nil {
-		log.Fatalf("Cannot connect to Ollama: %v", err)
+	// Initialize the same embedding backend used by the indexer. Auto mode
+	// follows the model recorded in the database so local indexes do not need
+	// Ollama at query time.
+	mode := *embedMode
+	if mode == "auto" {
+		if len(storedModel) >= 6 && storedModel[:6] == "local-" {
+			mode = "local"
+		} else {
+			mode = "ollama"
+		}
 	}
-	log.Printf("✓ Connected to Ollama")
+	var embedder embed.Embedder
+	if mode == "local" {
+		embedder = embed.NewLocalEmbedder(storedDim)
+	} else if mode == "ollama" {
+		log.Printf("🔌 Connecting to Ollama at %s...", *ollamaURL)
+		embedder = embed.NewOllamaEmbedder(*ollamaURL, *embedModel, storedDim)
+	} else {
+		log.Fatalf("Unsupported embedding mode %q (use auto, ollama, or local)", mode)
+	}
+	if err := embedder.Ping(ctx); err != nil {
+		log.Fatalf("Cannot connect to embedding backend: %v", err)
+	}
+	log.Printf("✓ Embedding backend ready: %s", embedder.ModelName())
 
 	// Build exact-search index (one time!). Exact scan replaced HNSW after
 	// the graph showed near-zero recall on this vault's embeddings — see

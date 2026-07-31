@@ -14,7 +14,7 @@ import (
 )
 
 var (
-	serverURL  = flag.String("server", "http://localhost:8765", "Recall server URL")
+	serverURL  = flag.String("server", "http://localhost:8875", "Recall server URL")
 	topN       = flag.Int("top", 12, "Number of results to return")
 	candidateK = flag.Int("candidates", 200, "Number of candidates to retrieve")
 	jsonOutput = flag.Bool("json", false, "Output as JSON")
@@ -150,7 +150,7 @@ func isServerRunning() bool {
 		Timeout: 1 * time.Second,
 	}
 
-	resp, err := client.Get("http://localhost:8765/health")
+	resp, err := client.Get(*serverURL + "/health")
 	if err != nil {
 		return false
 	}
